@@ -9,6 +9,15 @@
             box-sizing: border-box;
         }
 
+        html {
+            scrollbar-width: none;
+        }
+
+        html::-webkit-scrollbar {
+            width: 0;
+            height: 0;
+        }
+
         body {
             min-height: 100vh;
             margin: 0;
@@ -20,6 +29,13 @@
             color: #fff;
             font-family: Arial, sans-serif;
             animation: ambient-flicker 5s infinite;
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        body::-webkit-scrollbar {
+            width: 0;
+            height: 0;
         }
 
         @keyframes ambient-flicker {
@@ -133,27 +149,37 @@
         }
 
         .hidden-text-section {
-            margin-top: 75vh;
-            padding-bottom: 10vh;
-        }
-
-        .reveal-button {
-            padding: 10px 18px;
-            border: 1px solid #777;
-            background: #222;
-            color: #ddd;
-            font: inherit;
-            cursor: pointer;
-        }
-
-        .reveal-button:hover,
-        .reveal-button:focus-visible {
-            background: #444;
+            margin-top: 150vh;
+            padding-bottom: 25vh;
         }
 
         #hiddenText {
             margin-top: 20px;
+            display: inline-block;
+            padding: 8px 12px;
+            background: #000;
+            color: #000;
+            cursor: text;
+            user-select: text;
+            -webkit-user-select: text;
+            transition: color 100ms ease;
+        }
+
+        #hiddenText::selection {
+            background: #333;
+            color: #ddd;
+        }
+
+        #hiddenText .hidden-char {
+            color: #000;
+        }
+
+        #hiddenText.revealing .hidden-char.visible {
             color: #aaa;
+        }
+
+        #hiddenText.revealing .hidden-char.visible::selection {
+            color: #ddd;
         }
 
         @keyframes glitch-top {
@@ -296,8 +322,7 @@
             <div class="time-unit"><span id="seconds" class="value">00</span><span class="label">秒</span></div>
         </div>
         <section class="hidden-text-section">
-            <button id="revealButton" class="reveal-button" type="button" aria-controls="hiddenText" aria-expanded="false">显示隐藏文字</button>
-            <p id="hiddenText" hidden>也许询问某人会知道什么？</p>
+            <p id="hiddenText">也许询问某人会知道什么？</p>
         </section>
     </main>
 
@@ -307,19 +332,86 @@
         const minutesDisplay = document.querySelector("#minutes");
         const secondsDisplay = document.querySelector("#seconds");
         const hiddenMessage = document.querySelector("#hiddenMessage");
-        const revealButton = document.querySelector("#revealButton");
         const hiddenText = document.querySelector("#hiddenText");
+
+        const originalTitle = "某种神秘的事物似乎存放在这里...";
+        const changedTitle = "而你我只需要等待";
+
+        hiddenMessage.addEventListener("mouseenter", () => {
+            document.title = changedTitle;
+        });
+
+        hiddenMessage.addEventListener("mouseleave", () => {
+            document.title = originalTitle;
+        });
 
         hiddenMessage.addEventListener("click", () => {
             const isRevealed = hiddenMessage.classList.toggle("revealed");
             hiddenMessage.setAttribute("aria-pressed", String(isRevealed));
+            document.title = isRevealed ? changedTitle : originalTitle;
         });
 
-        revealButton.addEventListener("click", () => {
-            const isExpanded = revealButton.getAttribute("aria-expanded") !== "true";
-            revealButton.setAttribute("aria-expanded", String(isExpanded));
-            hiddenText.hidden = !isExpanded;
-            revealButton.textContent = isExpanded ? "隐藏文字" : "显示隐藏文字";
+        const hiddenTextChars = Array.from(hiddenText.textContent);
+        hiddenText.textContent = "";
+        hiddenTextChars.forEach((character) => {
+            const span = document.createElement("span");
+            span.className = "hidden-char";
+            span.textContent = character;
+            hiddenText.appendChild(span);
+        });
+
+        let revealTimer = null;
+
+        const hideHiddenChars = () => {
+            window.clearInterval(revealTimer);
+            revealTimer = null;
+            hiddenText.classList.remove("revealing");
+            hiddenText.querySelectorAll(".hidden-char").forEach((character) => {
+                character.classList.remove("visible");
+            });
+        };
+
+        const revealSelectedChars = (selection) => {
+            window.clearInterval(revealTimer);
+            hiddenText.classList.add("revealing");
+
+            const characters = hiddenText.querySelectorAll(".hidden-char");
+            characters.forEach((character) => character.classList.remove("visible"));
+
+            const selectedRanges = [];
+            for (let rangeIndex = 0; rangeIndex < selection.rangeCount; rangeIndex += 1) {
+                selectedRanges.push(selection.getRangeAt(rangeIndex));
+            }
+
+            const selectedCharacters = Array.from(characters).filter((character) =>
+                selectedRanges.some((range) => range.intersectsNode(character))
+            );
+
+            let index = 0;
+            revealTimer = window.setInterval(() => {
+                if (index >= selectedCharacters.length) {
+                    window.clearInterval(revealTimer);
+                    revealTimer = null;
+                    return;
+                }
+
+                selectedCharacters[index].classList.add("visible");
+                index += 1;
+            }, 140);
+        };
+
+        document.addEventListener("selectionchange", () => {
+            const selection = window.getSelection();
+            if (!selection || selection.isCollapsed) {
+                hideHiddenChars();
+                return;
+            }
+
+            if (selection.containsNode(hiddenText, true)) {
+                revealSelectedChars(selection);
+            } else {
+                hideHiddenChars();
+            }
         });
 
         function updateCountdown() {
